@@ -1,4 +1,4 @@
-"""Regenerates preview, icon and Play Store images (drawn mock-ups of the layout).
+"""Regenerates preview, icon and Play Store images (drawn mock-ups of the digital layout, v7).
 
 Run: python tools/generate_assets.py   (needs Pillow)
 """
@@ -22,8 +22,10 @@ CELL_TEXT = (0xD8, 0xD8, 0xD8)
 CELL_TITLE = (0x90, 0x90, 0x90)
 CELL_ICON = (0xB8, 0xB8, 0xB8)
 BAT_GREEN = (0x5F, 0xBF, 0x7A)
+HALO_OK = (0x4A, 0xDE, 0x80)
 SS = 2  # supersample
 N = 450
+CX = 225
 
 
 def font(path, size):
@@ -43,42 +45,35 @@ def arrow(d, ax, ay, k=1.6):
 
 
 def render(shape, ambient):
-    """Mirrors the geometry in tools/generate_watchface.py (450x450 canvas)."""
+    """Mirrors the geometry in tools/generate_watchface.py (450x450 canvas, layout v7)."""
     img = Image.new("RGB", (N * SS, N * SS), (0, 0, 0))
     d = ImageDraw.Draw(img)
-    baseline = 60 + 116 / 2 + 0.364 * 96            # time baseline (152.9)
-    if ambient:
-        text(d, 225, baseline, "17:51", font(REG, 96), WHITE, anchor="ms")
-    else:
-        text(d, 338, baseline, "17:51", font(BOLD, 96), WHITE, anchor="rs")
-        text(d, 342, baseline, ":32", font(BOLD, 36), GREY, anchor="ls")
-    # glucose slot (kept in AOD): y=148, h=104; value right edge x=272, arrow box x=280..340 (60 px)
-    gy, gh = 148, 104
-    text(d, 272, gy + gh / 2 + 0.364 * 84, "128", font(BOLD, 84), ACCENT, anchor="rs")
-    arrow(d, 310, gy + gh / 2, k=1.9)
+    baseline = 89 + 116 / 2 + 0.364 * 96             # time baseline (181.9)
+    g_cy = round(baseline + 47)                       # glucose / arrow centre (229)
     if not ambient:
-        text(d, 225, 42 + 17, "SAT 15 NOV", font(BOLD, 26), DATE_COL)
-        text(d, 348, gy + gh / 2 + 0.364 * 28, "+8", font(REG, 28), GREY, anchor="ls")
-        text(d, 225, 240 + 20, "0 min ago", font(REG, 32), GREY)
-        left, right, r1, r2, ch = 85, 235, 284, 338, 46
+        # bezel halo: fresh reading = green ring
+        d.ellipse([4 * SS, 4 * SS, (N - 4) * SS, (N - 4) * SS], outline=HALO_OK, width=7 * SS)
+        text(d, CX, 56 + 20, "SAT 15 NOV", font(BOLD, 32), DATE_COL)
+        text(d, CX, baseline, "17:51", font(BOLD, 96), WHITE, anchor="ms")
+        text(d, CX + 146, baseline, ":32", font(BOLD, 30), GREY, anchor="ls")
+    else:
+        text(d, CX, baseline, "17:51", font(REG, 96), WHITE, anchor="ms")
+    # glucose (image provider: digits ~104 px wide, centred on the axis) + trend arrow slot (x=280, 64 px)
+    text(d, CX, g_cy + 0.364 * 62, "128", font(BOLD, 62), ACCENT, anchor="ms")
+    arrow(d, 312, g_cy, k=1.4)
+    if not ambient:
+        text(d, CX, 264 + 20, "0 min", font(REG, 32), GREY)
+        # two cells side by side: x=80 and x=230, y=326, 140 x 46 (icon + value + optional caption)
         f, ft = font(REG, 22), font(REG, 13)
-        # row 1: weather | next event (icon + value + caption)
-        sun = Image.open(RES / "drawable-nodpi/ic_sunny.png").convert("RGBA").resize((30 * SS, 30 * SS), Image.LANCZOS)
-        img.paste(sun, ((left + 8) * SS, (r1 + 8) * SS), sun)
-        text(d, left + 44, r1 + ch / 2, "19\u00b0", f, CELL_TEXT, anchor="lm")
-        d.rounded_rectangle([(right + 10) * SS, (r1 + 10) * SS, (right + 36) * SS, (r1 + 36) * SS], radius=4 * SS,
-                            outline=CELL_ICON, width=2 * SS)
-        text(d, right + 44, r1 + 15, "18:12", f, CELL_TEXT, anchor="lm")
-        text(d, right + 44, r1 + 36, "Next event", ft, CELL_TITLE, anchor="lm")
-        # row 2: steps | battery (green >= 50, yellow >= 20, red below)
-        d.ellipse([(left + 14) * SS, (r2 + 11) * SS, (left + 34) * SS, (r2 + 35) * SS], outline=CELL_ICON, width=2 * SS)
-        text(d, left + 44, r2 + 15, "3168", f, CELL_TEXT, anchor="lm")
-        text(d, left + 44, r2 + 36, "Steps", ft, CELL_TITLE, anchor="lm")
-        bx, by = right + 10, r2 + (ch - 13) / 2
+        y = 326
+        bx, by = 80 + 20, y + (46 - 13) / 2
         d.rectangle([bx * SS, by * SS, (bx + 24) * SS, (by + 13) * SS], outline=BAT_GREEN, width=int(1.5 * SS))
         d.rectangle([(bx + 24) * SS, (by + 3.5) * SS, (bx + 26.5) * SS, (by + 9.5) * SS], fill=BAT_GREEN)
         d.rectangle([(bx + 2.5) * SS, (by + 2.5) * SS, (bx + 2.5 + 19 * .97) * SS, (by + 10.5) * SS], fill=BAT_GREEN)
-        text(d, right + 44, r2 + ch / 2, "97%", f, BAT_GREEN, anchor="lm")
+        text(d, 80 + 52, y + 23, "97%", f, BAT_GREEN, anchor="lm")
+        d.ellipse([(230 + 22) * SS, (y + 10) * SS, (230 + 42) * SS, (y + 36) * SS], outline=CELL_ICON, width=2 * SS)
+        text(d, 230 + 52, y + 15, "3168", f, CELL_TEXT, anchor="lm")
+        text(d, 230 + 52, y + 36, "Steps", ft, CELL_TITLE, anchor="lm")
     img = img.resize((N, N), Image.LANCZOS)
     mask = Image.new("L", (N * 4, N * 4), 0)
     md = ImageDraw.Draw(mask)

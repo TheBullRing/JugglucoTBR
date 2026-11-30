@@ -11,7 +11,11 @@ and the same five complication slots:
 A WFF package holds exactly one face, hence one module (APK) per face. Fonts and common strings (themes, slot labels)
 live in `shared/res` and are added to both modules; the generators share `tools/wff_common.py`.
 
-![Analog preview](docs/previews/analog_preview_round.png)
+| Digital | Analog |
+| :---: | :---: |
+| <img src="docs/previews/preview_round.png" width="260" alt="Digital preview"> | <img src="docs/previews/analog_preview_round.png" width="260" alt="Analog preview"> |
+
+Both previews are drawn mock-ups of the layout (not emulator captures).
 
 ## Digital face
 
