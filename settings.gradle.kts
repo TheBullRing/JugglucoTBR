@@ -18,5 +18,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "JugglucoTBR"
-include(":app")          // digital face (com.juggluco.tbr.digital)
+include(":app-digital")  // digital face (com.juggluco.tbr.digital)
 include(":app-analog")    // analog face (com.juggluco.tbr.analog)

@@ -6,7 +6,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
-RES = ROOT / "app/src/main/res"
+RES = ROOT / "app-digital/src/main/res"
 DRAW = RES / "drawable-nodpi"
 STORE = ROOT / "docs/play-store"
 PREV = ROOT / "docs/previews"

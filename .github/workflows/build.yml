@@ -25,7 +25,7 @@ jobs:
           pip install xmlschema
           python tools/generate_watchface.py
           python tools/generate_analog.py
-          git diff --exit-code -- app/src/main/res/raw/watchface.xml app-analog/src/main/res/raw/watchface.xml
+          git diff --exit-code -- app-digital/src/main/res/raw/watchface.xml app-analog/src/main/res/raw/watchface.xml
           python tools/validate_wff.py
 
       - uses: actions/setup-java@v4
@@ -47,7 +47,7 @@ jobs:
         with:
           name: debug-apks
           path: |
-            app/build/outputs/apk/debug/*.apk
+            app-digital/build/outputs/apk/debug/*.apk
             app-analog/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
@@ -57,5 +57,5 @@ jobs:
         with:
           name: lint-reports
           path: |
-            app/build/reports/
+            app-digital/build/reports/
             app-analog/build/reports/

@@ -154,7 +154,7 @@ The official v2 XSD (Apache-2.0, from https://github.com/google/watchface) is ve
 
 ```powershell
 pip install xmlschema pillow
-python tools/generate_watchface.py   # writes app/.../res/raw/watchface.xml (digital)
+python tools/generate_watchface.py   # writes app-digital/.../res/raw/watchface.xml (digital)
 python tools/generate_analog.py      # writes app-analog/.../res/raw/watchface.xml
 python tools/validate_wff.py         # expect 'errors: 0' for both; also runs a negative test
 python tools/generate_assets.py     # digital preview / icon / Play Store images

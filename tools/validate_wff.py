@@ -11,7 +11,7 @@ import xmlschema
 ROOT = Path(__file__).resolve().parent.parent
 XSD = ROOT / "tools" / "wff-schema" / "v2" / "watchface.xsd"
 # (module, element that gets a bogus attribute in the negative test)
-FACES = [("app", "<DigitalClock "), ("app-analog", "<AnalogClock ")]
+FACES = [("app-digital", "<DigitalClock "), ("app-analog", "<AnalogClock ")]
 
 schema = xmlschema.XMLSchema11(str(XSD))
 failed = False

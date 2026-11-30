@@ -1,4 +1,4 @@
-"""Generates app/src/main/res/raw/watchface.xml for JugglucoTBR (digital face).
+"""Generates app-digital/src/main/res/raw/watchface.xml for JugglucoTBR (digital face).
 
 Idioms are taken from android/wear-os-samples WatchFaceFormat:
   * SimpleDigital   - TimeText switched with <Variant mode="AMBIENT">
@@ -36,7 +36,7 @@ from wff_common import (
 )
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "app" / "src" / "main" / "res" / "raw" / "watchface.xml"
+OUT = ROOT / "app-digital" / "src" / "main" / "res" / "raw" / "watchface.xml"
 
 # two secondary cells side by side ("1 | 2"), no background, centred on the axis below the reading age
 COL1_X, COL2_X = 80, 230

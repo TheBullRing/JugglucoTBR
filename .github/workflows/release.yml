@@ -55,9 +55,9 @@ jobs:
         run: |
           mkdir dist
           tag="${GITHUB_REF_NAME}"
-          cp app/build/outputs/apk/release/app-release.apk                "dist/JugglucoTBR-digital-${tag}.apk"
+          cp app-digital/build/outputs/apk/release/app-digital-release.apk         "dist/JugglucoTBR-digital-${tag}.apk"
           cp app-analog/build/outputs/apk/release/app-analog-release.apk  "dist/JugglucoTBR-analog-${tag}.apk"
-          cp app/build/outputs/bundle/release/app-release.aab             "dist/JugglucoTBR-digital-${tag}.aab"
+          cp app-digital/build/outputs/bundle/release/app-digital-release.aab         "dist/JugglucoTBR-digital-${tag}.aab"
           cp app-analog/build/outputs/bundle/release/app-analog-release.aab "dist/JugglucoTBR-analog-${tag}.aab"
           ls -l dist
 
