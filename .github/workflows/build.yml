@@ -1,0 +1,60 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Generated watch faces are up to date and valid
+        run: |
+          pip install xmlschema
+          python tools/generate_watchface.py
+          python tools/generate_analog.py
+          git diff --exit-code -- app/src/main/res/raw/watchface.xml app-analog/src/main/res/raw/watchface.xml
+          python tools/validate_wff.py
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build debug APKs and lint
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleDebug lint --console=plain
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debug-apks
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app-analog/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Upload lint reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-reports
+          path: |
+            app/build/reports/
+            app-analog/build/reports/

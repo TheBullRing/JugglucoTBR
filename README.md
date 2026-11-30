@@ -67,6 +67,33 @@ watch-face picker.
 
 Config: `compileSdk 37`, `targetSdk 37`, `minSdk 34`, package `com.juggluco.tbr`, `versionCode 1`, `versionName 1.0`.
 
+## CI and releases (GitHub Actions)
+
+* `.github/workflows/build.yml`: on every push to `main`, pull request or manual run it regenerates both
+  `watchface.xml` files (fails if the committed ones are stale), runs `tools/validate_wff.py`, then
+  `assembleDebug lint`, and uploads the two debug APKs as the `debug-apks` artifact.
+* `.github/workflows/release.yml`: on a tag `v*` it builds **signed** release APKs and AABs for both faces and
+  publishes them in a GitHub Release (`JugglucoTBR-digital-<tag>.apk|aab`, `JugglucoTBR-analog-<tag>.apk|aab`).
+
+One-time setup: create a keystore and add four repository secrets (Settings > Secrets and variables > Actions):
+
+```powershell
+keytool -genkeypair -v -keystore release.jks -alias tbr -keyalg RSA -keysize 2048 -validity 10000
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("release.jks")) | Set-Clipboard   # value for KEYSTORE_BASE64
+```
+
+| Secret | Value |
+| --- | --- |
+| `KEYSTORE_BASE64` | base64 of `release.jks` |
+| `KEYSTORE_PASSWORD` | keystore password |
+| `KEY_ALIAS` | `tbr` (the alias used above) |
+| `KEY_PASSWORD` | key password |
+
+Never commit the keystore, and back it up: Play Store updates and watch upgrades need the same key. To release:
+bump `versionCode` / `versionName` in both `build.gradle.kts` files, commit, then
+`git tag v1.0.0; git push origin v1.0.0`. Locally, set `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and
+`KEY_PASSWORD` in the shell to get signed builds; without `KEYSTORE_FILE` the release APK stays unsigned.
+
 ## Project layout
 
 | Path | Purpose |

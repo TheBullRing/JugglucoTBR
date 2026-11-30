@@ -1,0 +1,74 @@
+name: Release
+
+# Push a tag such as v1.0.0 to build signed release APKs + AABs and publish them as a GitHub Release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:   # manual run: builds and uploads the artifacts, does not publish a Release
+
+permissions:
+  contents: write      # needed to create the GitHub Release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Watch faces are valid
+        run: |
+          pip install xmlschema
+          python tools/validate_wff.py
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "::error::Missing secret KEYSTORE_BASE64 (see README, 'CI and releases')"; exit 1; }
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Lint and build signed release APKs and AABs
+        run: |
+          chmod +x ./gradlew
+          ./gradlew lint assembleRelease bundleRelease --console=plain
+
+      - name: Collect release files
+        run: |
+          mkdir dist
+          tag="${GITHUB_REF_NAME}"
+          cp app/build/outputs/apk/release/app-release.apk                "dist/JugglucoTBR-digital-${tag}.apk"
+          cp app-analog/build/outputs/apk/release/app-analog-release.apk  "dist/JugglucoTBR-analog-${tag}.apk"
+          cp app/build/outputs/bundle/release/app-release.aab             "dist/JugglucoTBR-digital-${tag}.aab"
+          cp app-analog/build/outputs/bundle/release/app-analog-release.aab "dist/JugglucoTBR-analog-${tag}.aab"
+          ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ github.ref_name }}
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

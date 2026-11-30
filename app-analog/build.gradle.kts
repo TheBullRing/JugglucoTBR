@@ -40,12 +40,26 @@ android {
         }
     }
 
+    // Release signing comes from the environment (GitHub Actions secrets or a local shell); without KEYSTORE_FILE the
+    // release build stays unsigned.
+    val keystorePath: String? = System.getenv("KEYSTORE_FILE")
+    signingConfigs {
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             isMinifyEnabled = true
         }
         release {
-            // TODO: add your upload-key signingConfig here for Play Store builds.
+            if (keystorePath != null) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             // Keep shrinkResources false: resources are only referenced from res/raw/watchface.xml,
             // which the shrinker cannot trace.
