@@ -131,15 +131,34 @@ Palette index `0` accent (glucose + arrow), `1` primary text (time): `[CONFIGURA
 | Yellow | `#FACC15` |
 | Monochrome | `#B3B3B3` |
 
+## Analog face (`app-analog`)
+
+Same five slots (ids, order 13, 18, 15, 11, 12, providers, halo, themes) built from the shared blocks in
+`tools/wff_common.py`; only the geometry differs. Never add a sixth slot and never reorder them (see "Slot order matters").
+
+* Native: 12 hour ticks (`PartDraw` lines, 3/6/9/12 longer, r = 184..208 px inside the halo), `AnalogClock` with
+  `HourHand` / `MinuteHand` / `SecondHand` (bitmaps `hour_hand`, `minute_hand`, `second_hand`, white, `tintColor` =
+  theme; the second hand uses the accent and a `Sweep`), a hub circle, and the date (28 px, y = 350, hidden in AOD).
+* Hand geometry: image `x = 225 - w/2`, `y = 225 - length`, `height = length + tail`, `pivotX = 0.5`,
+  `pivotY = length / (length + tail)`. Sizes are the `HANDS` table in `wff_common.py`; `generate_analog_assets.py`
+  draws the PNGs from the same table.
+* Layout: glucose slot 80 px (y = 62..162, 100 px image) with the arrow to its right, reading age (26 px, y = 166),
+  bottom cells at y = 290, date at y = 350. Z-order is file order: halo base, ticks, hands, hub, date, slots, so the
+  glucose digits stay legible when a hand passes behind them.
+* AOD: ticks, hour and minute hands, hub, glucose and arrow stay; second hand, date, age, bottom cells and halo hide.
+* Package `com.juggluco.tbr.analog`, name "JugglucoTBR Analog". Not verified on an emulator or watch yet.
+
 ## Re-validating
 
 The official v2 XSD (Apache-2.0, from https://github.com/google/watchface) is vendored in `tools/wff-schema/v2`.
 
 ```powershell
 pip install xmlschema pillow
-python tools/generate_watchface.py   # writes res/raw/watchface.xml
-python tools/validate_wff.py         # expect 'errors: 0'; also runs a negative test
-python tools/generate_assets.py     # preview / icon / Play Store images
+python tools/generate_watchface.py   # writes app/.../res/raw/watchface.xml (digital)
+python tools/generate_analog.py      # writes app-analog/.../res/raw/watchface.xml
+python tools/validate_wff.py         # expect 'errors: 0' for both; also runs a negative test
+python tools/generate_assets.py     # digital preview / icon / Play Store images
+python tools/generate_analog_assets.py   # analog hands / icon / preview
 ```
 
 ## Not verified here

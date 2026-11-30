@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Strings shared by every watch face module. The face name (watch_face_name) lives in each module. -->
+<resources>
+    <string name="colors_label">Color theme</string>
+    <string name="theme_pixel_blue">Pixel Blue</string>
+    <string name="theme_libre_orange">Libre Orange</string>
+    <string name="theme_green">Green</string>
+    <string name="theme_red">Red</string>
+    <string name="theme_purple">Purple</string>
+    <string name="theme_cyan">Cyan</string>
+    <string name="theme_yellow">Yellow</string>
+    <string name="theme_monochrome">Monochrome</string>
+
+    <!-- Names shown in the watch-face editor: position first, then what it holds by default -->
+    <string name="slot_top_label">Bottom left</string>
+    <string name="glucose_complication_label">Center - glucose</string>
+    <string name="arrow_complication_label">Center right - trend arrow</string>
+    <string name="age_complication_label">Center bottom - reading age</string>
+    <string name="slot_bottom_label">Bottom right</string>
+
+    <!-- Used by the reading-age text, e.g. "2 min" (short on purpose: it must not compete with the glucose digits) -->
+    <string name="min_ago">min</string>
+</resources>

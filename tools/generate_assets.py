@@ -12,8 +12,8 @@ STORE = ROOT / "docs/play-store"
 PREV = ROOT / "docs/previews"
 for p in (DRAW, STORE, PREV):
     p.mkdir(parents=True, exist_ok=True)
-BOLD = str(RES / "font/inter_bold.ttf")
-REG = str(RES / "font/inter_regular.ttf")
+BOLD = str(ROOT / "shared/res/font/inter_bold.ttf")
+REG = str(ROOT / "shared/res/font/inter_regular.ttf")
 ACCENT = (0x62, 0xA8, 0xFF)
 WHITE = (255, 255, 255)
 GREY = (0xC0, 0xC0, 0xC0)

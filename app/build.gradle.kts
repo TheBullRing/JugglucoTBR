@@ -33,6 +33,13 @@ android {
         versionName = "1.0"
     }
 
+    // Fonts and common strings shared with the other watch face modules.
+    sourceSets {
+        getByName("main") {
+            res.directories += "../shared/res"
+        }
+    }
+
     buildTypes {
         debug {
             isMinifyEnabled = true
