@@ -5,65 +5,116 @@ Schema: Watch Face Format **v2** (Wear OS 5). `watchface.xml` validates with 0 e
 
 ## Native elements (no complication needed)
 
-* Date: `DAY_OF_WEEK_S DAY MONTH_S` inside `<Upper>`, bold 26, hidden in AOD. It sits at y=42, below the system status
-  icon (do-not-disturb / charging) that Wear OS draws at the top centre; at y=28 that icon covered the text.
-* Time: `hh:mm` (one `TimeText`, bold 96) plus `:ss` (`PartText` on `[SECOND_Z]`, bold 36, baseline-aligned, hidden in
-  AOD). In AOD only a centred regular-weight `hh:mm` is shown. `TimeText` only accepts time patterns in WFF v2, hence
-  date and seconds are `PartText`.
-* Weather icon + temperature (`BitmapFonts` indexed by `[WEATHER.CONDITION]`), shown when `WEATHER.IS_AVAILABLE`.
-* Battery: `[BATTERY_PERCENT]` with a drawn battery icon; green >= 50, yellow >= 20, red below.
+* Date: `DAY_OF_WEEK_S DAY MONTH_S` inside `<Upper>`, bold 32, hidden in AOD. Box y=56..96, below the system status
+  icon (do-not-disturb / charging) that Wear OS draws at the top centre (y ~ 20..46).
+* Time: `hh:mm` (one `TimeText`, bold 96, centred on the axis) plus `:ss` (`PartText` on `[SECOND_Z]`, bold 30, fixed
+  at x=371 just right of the widest `hh:mm` so it never moves the time; hidden in AOD). In AOD only a centred
+  regular-weight `hh:mm` is shown. `TimeText` only accepts time patterns in WFF v2, hence date and seconds are
+  `PartText`.
+* Weather is not native: pick it in either bottom slot.
+
+## Bezel halo (reading freshness)
+
+A closed ring, 7 px thick, centre-line radius 221 px (outer edge 224.5 px, inner edge 217.5 px), drawn first so it sits
+behind everything. The nearest content is the seconds (radius ~211 px) and the bottom cells' corners (~206 px), so
+nothing is touched; the system status icon at the top centre (radius ~190 px) is also clear. It is a full circle
+(no gap) and is hidden in AOD (`Variant mode="AMBIENT"`), which saves battery and avoids OLED burn-in.
+
+The ring shows how old the last reading is, **not** the glucose range:
+
+| Age of the last reading | Colour |
+| --- | --- |
+| slot empty / provider without data | dim grey `#404040` (the always-present base ring) |
+| `< 7 min` | soft green `#4ADE80` |
+| `7 .. < 15 min` | amber `#F59E0B` |
+| `>= 15 min` | red `#FF3B30` |
+
+### Why not the glucose range
+
+WFF can only colour by a **number**, and Juggluco (which must stay unmodified) never exposes the glucose as one: it is
+a bitmap (`NumberDataSourceService`, `ArrowValueDataSourceService`...) or a text (`ShortArrowValueDataSourceService`,
+e.g. `123`). WFF has no text-to-number conversion, so a comparison such as `[COMPLICATION.TEXT] > 180` is never true
+(tried on a device: the ring stayed grey). The only numeric value Juggluco provides is the reading age in seconds
+(`TimeStampComplicationService`, `RANGED_VALUE`, the provider of slot 15), so the halo uses that one with the same
+`Condition` / `Compare` mechanism (first true branch wins; red `>= 900 s`, amber `>= 420 s`, otherwise `Default` = green).
+
+The green limit is 7 min because 5 min sensors show ages up to about 5:30 right before the next reading. Thresholds are
+the generator constants `AGE_WARN` / `AGE_ALERT` (not editor options). `HALO_ENABLED = False` removes the ring.
+
+### The halo has no slot of its own
+
+The editor of the watch handles **5 complication slots**. A sixth slot for the halo (ids 11, 12, 13, 15, 18 + 19) pushed
+one of the others out: the user's list kept 5 entries and the one that used to hold the glucose now acted on the bezel.
+So the ring is drawn **from inside the reading-age slot (15)**, whose provider already gives the age:
+
+* slot 15 covers the whole screen (`x=0 y=0 450x450`) so it can draw the ring; its `BoundingBox` is just the text area
+  (x=105, y=264, 240x40), which is what is highlighted / tapped in the editor;
+* the ring only exists in the `RANGED_VALUE` branch: if the user puts a `SHORT_TEXT` provider (e.g. "Value + arrow
+  small") in slot 15, the ring stays dim grey;
+* slot 19 no longer exists; never reuse that id.
+
+### Slot order matters
+
+Wear OS matches the provider the user chose to a slot by its **position in the XML**, not by `slotId`. Inserting a
+slot before the others shifted every choice (glucose slot showed the arrow, the age slot showed heart rate, both
+bottom slots showed steps). The order must stay 13, 18, 15, 11, 12, and never gain a sixth slot.
+After installing a build where the order was wrong, the watch keeps the shifted choices (glucose slot empty or showing
+the wrong provider): re-pick the providers in the editor, or remove the face and add it again to get the defaults.
 
 ## Typography hierarchy
 
 | Level | Element | Size | Weight | Colour |
 | --- | --- | --- | --- | --- |
 | 1 | Time hh:mm | 96 | Bold | white (`theme.1`) |
-| 1b | Seconds | 36 | Bold | grey |
-| 2 | Glucose | 84 | Bold | accent (`theme.0`) |
-| 3 | Trend arrow | 60 px icon | - | accent (`theme.0`) |
+| 1b | Seconds | 30 | Bold | grey |
+| 2 | Glucose | 96 (image providers: 120 px image) | Bold | accent (`theme.0`) |
+| 3 | Trend arrow | slot 18, 56 px image (text providers: 68 px) | - | accent (`theme.0`) |
 | 4 | Reading age | 32 | Regular | grey `#C0C0C0` |
-| 4 | Delta | 28 | Regular | grey `#C0C0C0` |
-| 5 | Complications, weather, battery | 22 (caption 13) | Regular | light grey, icon + value + caption |
+| - | Date | 32 | Bold | light grey, uppercase |
+| 5 | Complications (Top / Bottom) | 22 (caption 13) | Regular | light grey, icon + value + caption |
 
 ## Complication slots (canvas 450x450)
 
-All five slots are `isCustomizable="TRUE"`: long-press the face, tap **Complications**, tap a slot.
+All five slots are `isCustomizable="TRUE"`: long-press the face, tap **Complications**, tap a slot. The editor shows
+the `displayName` strings, which start with the position.
 
-| slotId | Position | Default provider | Types | Ambient |
-| --- | --- | --- | --- | --- |
-| 11 | row 1, right | `NEXT_EVENT` | SHORT_TEXT, LONG_TEXT, RANGED_VALUE, GOAL_PROGRESS, SMALL_IMAGE | hidden |
-| 12 | row 2, left | `STEP_COUNT` | same as slot 11 | hidden |
-| 13 | glucose + arrow (centre) | Juggluco `ShortArrowValueDataSourceService` | SHORT_TEXT, LONG_TEXT, SMALL_IMAGE, MONOCHROMATIC_IMAGE | visible |
-| 14 | delta (right of arrow) | empty | SHORT_TEXT, LONG_TEXT | hidden |
-| 15 | reading age (below glucose) | Juggluco `TimeStampComplicationService` | RANGED_VALUE, SHORT_TEXT | hidden |
+| slotId | Editor name | Position | Default provider | Types | Ambient |
+| --- | --- | --- | --- | --- | --- |
+| 11 | Bottom left | x=80, y=326, 140 wide | `WATCH_BATTERY` | SHORT_TEXT, LONG_TEXT, RANGED_VALUE, GOAL_PROGRESS, SMALL_IMAGE | hidden |
+| 12 | Bottom right | x=230, y=326, 140 wide | `STEP_COUNT` | same as slot 11 | hidden |
+| 13 | Center - glucose | centre | Juggluco `NumberDataSourceService` (SMALL_IMAGE) | SHORT_TEXT, LONG_TEXT, SMALL_IMAGE, MONOCHROMATIC_IMAGE | visible |
+| 18 | Center right - trend arrow | right of the glucose digits | Juggluco `ArrowDataSourceService` (SMALL_IMAGE) | SMALL_IMAGE, MONOCHROMATIC_IMAGE | visible |
+| 15 | Center bottom - reading age | below glucose (also draws the bezel halo) | Juggluco `TimeStampComplicationService` | RANGED_VALUE, SHORT_TEXT | hidden |
 
-Rows: row 1 = weather (native, left) | slot 11; row 2 = slot 12 | battery (native, right). SHORT_TEXT cells draw the
-provider's monochromatic icon next to the value, plus the provider's title (`[COMPLICATION.TITLE]`, e.g. "Steps",
-"Next event") as a small caption when the provider supplies one, so each complication can be identified.
-Ambient hiding uses `<Variant mode="AMBIENT" target="alpha" value="0"/>`.
+The two secondary slots sit side by side with no background or divider (they would reveal a rectangular grid inside
+the round screen) and have identical size and style whatever the user assigns. The glucose digits are centred on the
+axis like hh:mm and the arrow slot (x=280) floats to their right. SHORT_TEXT cells draw the provider's monochromatic icon next to the value, plus the provider's title
+(`[COMPLICATION.TITLE]`, e.g. "Steps", "Next event") as a small caption when the provider supplies one, so each
+complication can be identified. Ambient hiding uses `<Variant mode="AMBIENT" target="alpha" value="0"/>`.
 
-### Slot ids 11..15
+### Slot ids 11, 12, 13, 15, 18
 
 Ids 1..7 were used by earlier layouts. Wear OS stores the provider a user chose per slot id, so reusing them made
 old choices appear in the wrong place (a bell + "100" shown on the glucose slot, and the glucose reduced to a single
 digit). New ids start clean from the defaults above. Do not renumber slots again without a reason; if you must, use
-fresh ids.
+fresh ids. Ids 14 (delta), 16 (weather) and 17 (battery) were retired; never reuse them.
 
 ### Deviations from the brief (WFF limitations)
 
-* **Weather**: WFF's `DefaultProviderPolicy` has no system weather provider, so weather is drawn natively from
-  `[WEATHER.*]` rather than from a complication slot. The official Weather sample declares no extra permission.
-* **Delta**: Juggluco exposes no delta complication provider, so slot 14 is empty by default (user may assign one).
-  WFF cannot compute it itself.
+* **Weather**: WFF's `DefaultProviderPolicy` has no system weather provider, so weather is not a default; the user can
+  pick a weather complication in the Top or Bottom slot.
+* **Delta**: removed. Juggluco exposes no delta complication provider and WFF cannot compute it itself.
 * **Reading age**: built from Juggluco's `TimeStampComplicationService` (RANGED_VALUE = seconds since reading),
-  rendered as `N min ago`.
+  rendered as `N min` (short on purpose; the `min_ago` string).
 * **Glucose slot types**: LONG_TEXT, SMALL_IMAGE and MONOCHROMATIC_IMAGE are supported in addition so other
   providers can be selected. `GOAL_PROGRESS` is only on slots 11-12.
-* **Slot ids were renumbered** (now 11..15), so saved editor selections from older versions reset to defaults.
+* **Slot ids were renumbered**, so saved editor selections from older versions reset to defaults.
 * **Trend arrow**: it is a bitmap supplied by Juggluco (`MONOCHROMATIC_IMAGE`, or `SMALL_IMAGE` as fallback), tinted
   with the accent in the monochromatic case. If the provider returns no image, only the value is shown.
-* **Battery** is native (`[BATTERY_PERCENT]`) rather than a complication, because WFF cannot colour a complication's
-  text by its value.
+* **Battery** is no longer drawn natively (it used to be coloured green / yellow / red); pick the system battery
+  complication in the Top or Bottom slot. A complication cannot be coloured by its value.
+* **Glucose colour by range** (the digits) is not possible in WFF: Juggluco's providers return the value as a bitmap
+  (or text) and no numeric glucose. The bezel halo therefore shows the reading age instead (see "Bezel halo").
 
 ## Themes (`ColorConfiguration id="theme"`)
 

@@ -12,12 +12,13 @@
     <string name="theme_yellow">Yellow</string>
     <string name="theme_monochrome">Monochrome</string>
 
-    <string name="glucose_complication_label">Glucose</string>
-    <string name="delta_complication_label">Glucose delta</string>
-    <string name="age_complication_label">Reading age</string>
-    <string name="slot1_complication_label">Row 1 right</string>
-    <string name="slot2_complication_label">Row 2 left</string>
+    <!-- Names shown in the watch-face editor: position first, then what it holds by default -->
+    <string name="slot_top_label">Bottom left</string>
+    <string name="glucose_complication_label">Center - glucose</string>
+    <string name="arrow_complication_label">Center right - trend arrow</string>
+    <string name="age_complication_label">Center bottom - reading age</string>
+    <string name="slot_bottom_label">Bottom right</string>
 
-    <!-- Used by the reading-age text, e.g. "2 min ago" -->
-    <string name="min_ago">min ago</string>
+    <!-- Used by the reading-age text, e.g. "2 min" (short on purpose: it must not compete with the glucose digits) -->
+    <string name="min_ago">min</string>
 </resources>

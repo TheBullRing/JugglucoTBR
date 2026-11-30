@@ -4,22 +4,26 @@ Idioms are taken from android/wear-os-samples WatchFaceFormat:
   * SimpleDigital   - TimeText switched with <Variant mode="AMBIENT">
   * Complications   - ComplicationSlot + Condition/Expressions null checks,
                       ColorConfiguration palette addressed as [CONFIGURATION.<id>.<index>]
-  * Weather         - BitmapFonts indexed by [WEATHER.CONDITION]
 
-Layout v4 (450x450 canvas), everything on one central axis.
+Layout v7 (450x450 canvas, round screen), everything on one central axis, pure black background.
 Hierarchy: 1 time > 2 glucose > 3 trend arrow > 4 reading age > 5 complications.
 
-           SAT 15 NOV                date (native, uppercase, lowered so the system status icon never covers it)
-         17:51 :32                   time hh:mm (same size, bold) + seconds (smaller); seconds hidden in AOD
-         126 [arrow]  [delta]        Juggluco glucose + trend arrow (slot 13, accent, also in AOD) | optional delta (14)
-          0 min ago                  reading age (slot 15)
-     [sun] 19       [icon] 18:12     native weather | slot 11 (editable, default: next event, with caption)
-     [icon] 3168    [bat] 97%        slot 12 (editable, default: step count, with caption) | native battery
+           SAT 15 NOV                date (native, uppercase, 32 px, clear of the system status icon)
+         17:51   :32                 time hh:mm (bold, centred on the axis) + seconds (smaller, to its right)
+          126 [arrow]                glucose digits centred on the axis (slot 13), trend arrow floats right (slot 18)
+           0 min                     reading age (slot 15)
+       slot 11   slot 12             two secondary slots side by side, icon + value, no containers
+                                     defaults: battery // step count
 
+Bezel halo: a closed 7 px ring coloured by the age of the last reading (green < 7 min, amber < 15 min, red above,
+dim grey without data), hidden in AOD. The glucose value itself cannot be used: Juggluco only exposes it as a bitmap
+or a text. Slot 19 reads the numeric age from the original TimeStampComplicationService; see halo_slot().
+Set HALO_ENABLED = False to drop the halo slot completely.
 Complications are secondary: icon + value + small caption (the provider's title, when it has one), no containers.
-Always-on display keeps only hh:mm (centred, regular weight) and the glucose slot.
+Always-on display keeps only hh:mm (centred, regular weight), the glucose slot and the trend arrow.
 
-Slot ids are 11..15 on purpose: ids 1..7 were used by earlier layouts, and Wear OS keeps the provider a user
+Slot ids are 11, 12, 13, 15, 18, 19 (14, 16 and 17 were retired; never reuse them): ids 1..7 were
+used by earlier layouts, and Wear OS keeps the provider a user
 picked per slot id, so re-using them made old choices (bell, battery...) show up in the wrong place.
 
 Run:  python tools/generate_watchface.py
@@ -31,12 +35,11 @@ OUT = ROOT / "app" / "src" / "main" / "res" / "raw" / "watchface.xml"
 
 ACCENT = "[CONFIGURATION.theme.0]"
 PRIMARY = "[CONFIGURATION.theme.1]"
-GREY = "#ffc0c0c0"          # reading age, delta
+GREY = "#ffc0c0c0"          # reading age, seconds
 DATE_COL = "#ffe0e0e0"      # date
 CELL_TEXT = "#ffd8d8d8"     # complication values (secondary)
 CELL_TITLE = "#ff909090"    # complication caption (provider title)
 CELL_ICON = "#ffb8b8b8"     # complication icons
-BAT_GREEN, BAT_YELLOW, BAT_RED = "#ff5fbf7a", "#ffe3b341", "#ffe5534b"
 AMB_HIDE = '<Variant mode="AMBIENT" target="alpha" value="0"/>'
 
 JUGGLUCO = "tk.glucodata"
@@ -51,8 +54,9 @@ SMALL = "[COMPLICATION.SMALL_IMAGE]"
 
 CX = 225  # central axis
 
-# slot ids (see module docstring: never reuse 1..7)
-SLOT_CELL1, SLOT_CELL2, SLOT_GLUCOSE, SLOT_DELTA, SLOT_AGE = 11, 12, 13, 14, 15
+# slot ids (see module docstring: never reuse 1..7 or 14)
+SLOT_CELL1, SLOT_CELL2, SLOT_GLUCOSE, SLOT_AGE = 11, 12, 13, 15
+SLOT_ARROW = 18
 
 
 # ------------------------------------------------------------------ helpers
@@ -86,12 +90,79 @@ def expr(name, body):
     return f'<Expression name="{name}"><![CDATA[{body}]]></Expression>'
 
 
+# ------------------------------------------------------------------ bezel halo: data freshness colour
+# A closed ring hugging the bezel (outer edge 224.5 px, inner edge 217.5 px). The nearest content is the seconds
+# (radius ~211 px) and the bottom cells' corners (radius ~206 px), so nothing is touched.
+HALO_W = 7
+HALO_BOX = 2 * CX - 2 * (CX - 221)       # ellipse box 442 px: centre-line radius 221 px
+HALO_OFF = CX - HALO_BOX // 2            # 4 px
+HALO_NODATA = "#ff404040"                # slot empty / provider without data: dim grey (also the layer under the ring)
+HALO_OK = "#ff4ADE80"                    # fresh reading: soft green
+HALO_WARN = "#fff59e0b"                  # ageing reading: amber
+HALO_ALERT = "#ffff3b30"                 # old reading: red
+# Reading age in seconds, from the numeric RANGED_VALUE of Juggluco's TimeStampComplicationService (the only numeric
+# value the original Juggluco exposes; the glucose itself is only a bitmap or a text, which WFF cannot compare).
+# 5 min sensors (Dexcom) show ages up to ~5:30 right before the next reading, hence the 7 min green limit.
+AGE_WARN, AGE_ALERT = 420, 900           # >= 7 min amber, >= 15 min red
+HALO_ENABLED = True
+HALO_VALUE = "[COMPLICATION.RANGED_VALUE_VALUE]"
+
+
+def halo_ring(color):
+    return (
+        f'<PartDraw x="0" y="0" width="450" height="450">\n'
+        f'  <Ellipse x="{HALO_OFF}" y="{HALO_OFF}" width="{HALO_BOX}" height="{HALO_BOX}">\n'
+        f'    <Stroke color="{color}" thickness="{HALO_W}"/>\n'
+        f'  </Ellipse>\n'
+        f'</PartDraw>'
+    )
+
+
+def halo_base():
+    """Always-present dim ring: shown when the halo slot is empty or its provider has no data."""
+    return (
+        f'<PartDraw x="0" y="0" width="450" height="450">\n'
+        f'  {AMB_HIDE}\n'
+        f'  <Ellipse x="{HALO_OFF}" y="{HALO_OFF}" width="{HALO_BOX}" height="{HALO_BOX}">\n'
+        f'    <Stroke color="{HALO_NODATA}" thickness="{HALO_W}"/>\n'
+        f'  </Ellipse>\n'
+        f'</PartDraw>'
+    )
+
+
+def halo_condition():
+    """Coloured ring chosen from the RANGED_VALUE (reading age in seconds) of the reading-age slot.
+
+    It lives INSIDE the reading-age slot (slot 15): the editor only handles 5 complication slots, so a sixth slot for
+    the halo pushed another one out (the glucose slot disappeared). Compare branches are tried in order and the first
+    true one wins (only >= is needed); Default = fresh.
+    """
+    levels = [
+        ("a_alert", f"{HALO_VALUE} >= {AGE_ALERT}", HALO_ALERT),
+        ("a_warn", f"{HALO_VALUE} >= {AGE_WARN}", HALO_WARN),
+    ]
+    exprs = "\n".join(f"    {expr(n, e)}" for n, e, _ in levels)
+    compares = "\n".join(
+        f'  <Compare expression="{n}">\n{ind(halo_ring(c), 4)}\n  </Compare>' for n, _, c in levels
+    )
+    return f"""<Condition>
+  <Expressions>
+{exprs}
+  </Expressions>
+{compares}
+  <Default>
+{ind(halo_ring(HALO_OK), 4)}
+  </Default>
+</Condition>"""
+
+
 # ------------------------------------------------------------------ secondary cells (icon + value + caption)
-CELL_W, CELL_H, CELL_GAP = 130, 46, 20
-LEFT_X, RIGHT_X = CX - CELL_GAP // 2 - CELL_W, CX + CELL_GAP // 2
-ROW1_Y, ROW2_Y = 284, 338
-ICON_X, ICON_S = 10, 26
-TXT_X = 44
+# Two cells side by side ("1 | 2"), no background, centred on the axis below the reading age.
+CELL_W, CELL_H = 140, 46
+COL1_X, COL2_X = 80, 230
+ROW_Y = 326
+ICON_X, ICON_S = 20, 26
+TXT_X = 52
 CELL_FONT, TITLE_FONT = 22, 13
 
 
@@ -184,13 +255,11 @@ def cell_slot(slot_id, label, x, y, w, h, provider, provider_type, types, primar
 BASE_K = 0.364
 
 # ------------------------------------------------------------------ native: time (hh:mm + smaller :ss)
-HM_SIZE, SS_SIZE = 96, 36
-HM_Y, HM_H = 60, 116
+HM_SIZE, SS_SIZE = 96, 30
+HM_Y, HM_H = 89, 116                             # hh:mm digits centred on y = 147
 HM_W = 292                                       # widest bold "00:00" at 96 px (~289)
-SS_GAP, SS_W = 4, 70                             # ":ss" at 36 px is ~61 px wide
-GROUP_W = HM_W + SS_GAP + 62
-HM_END = CX - GROUP_W // 2 + HM_W                # right edge of the hh:mm block
-SS_X = HM_END + SS_GAP
+SS_W = 60                                        # ":ss" at 30 px is ~51 px wide
+SS_X = CX + HM_W // 2                            # fixed just right of the widest hh:mm, so hh:mm stays centred
 BASELINE = HM_Y + HM_H / 2 + BASE_K * HM_SIZE
 SS_H = 44
 SS_Y = round(BASELINE - BASE_K * SS_SIZE - SS_H / 2)
@@ -210,8 +279,8 @@ def time_text(fmt, x, y, w, h, size, color, family, weight, mode, align="CENTER"
 
 
 clock = f"""<DigitalClock x="0" y="0" width="450" height="450">
-      <!-- hh:mm: same size and weight, right-aligned so the seconds sit next to it in active mode -->
-      {time_text("hh:mm", HM_END - HM_W, HM_Y, HM_W, HM_H, HM_SIZE, PRIMARY, "inter_bold", "BOLD", "interactive", align="END")}
+      <!-- hh:mm: centred on the axis; the (smaller) seconds sit to its right without moving it -->
+      {time_text("hh:mm", 25, HM_Y, 400, HM_H, HM_SIZE, PRIMARY, "inter_bold", "BOLD", "interactive")}
       <!-- AOD: hh:mm alone, centred on the axis, regular weight -->
       {time_text("hh:mm", 25, HM_Y, 400, HM_H, HM_SIZE, PRIMARY, "inter_regular", "NORMAL", "ambient")}
     </DigitalClock>"""
@@ -229,10 +298,10 @@ seconds_text = f"""<PartText x="{SS_X}" y="{SS_Y}" width="{SS_W}" height="{SS_H}
 
 # ------------------------------------------------------------------ native: date (uppercase)
 # The system status icon (DND / charging / ...) is drawn over y ~ 20..46 at the top centre, so the date sits below it.
-DATE_Y = 42
-date_text = """<PartText x="75" y="%d" width="300" height="34">
+DATE_Y = 56
+date_text = """<PartText x="75" y="%d" width="300" height="40">
   <Text align="CENTER">
-    <Font family="inter_bold" size="26" color="%s">
+    <Font family="inter_bold" size="32" color="%s">
       <Upper>
         <Template><![CDATA[%%s %%s %%s]]>
           <Parameter expression="[DAY_OF_WEEK_S]"/>
@@ -250,13 +319,22 @@ date_text = f"""<Group name="date" x="0" y="0" width="450" height="450">
 </Group>"""
 
 # ------------------------------------------------------------------ Juggluco glucose + trend arrow (kept in AOD)
-G_SIZE = 84
-GH = 104
-GY = round(BASELINE + 16 + 0.365 * G_SIZE - GH / 2)   # digits start 16 px below the time baseline
-G_ARROW_S = 60
-G_VALUE_RIGHT = 272                                    # abs x of the value's right edge ("266" is ~161 px wide)
+G_SIZE = 96
+GH = 120
+G_CY = round(BASELINE + 47)                            # vertical centre of the glucose digits (between time and age)
+GY = G_CY - GH // 2
+G_ARROW_S = 68
+G_VALUE_RIGHT = 279                                    # abs x of the value's right edge ("266" is ~184 px wide)
 G_ARROW_ABS = G_VALUE_RIGHT + 8                        # value + arrow block is centred on the axis
-GX, GW = 90, 260
+GX, GW = 70, 310
+# SMALL_IMAGE / MONOCHROMATIC_IMAGE providers (e.g. Number). The provider scales the digits to 87 % of the image
+# width, so a 120 px image gives ~104 px wide digits. The digits are the anchor: centred exactly on the axis (like
+# hh:mm), and the trend-arrow slot (slot 18) floats to their right with a fixed margin, whatever the arrow does.
+G_IMG = GH
+G_IMG_CX = CX
+G_IMG_X = G_IMG_CX - GX - G_IMG // 2
+ARW_SLOT = 64                                          # trend-arrow slot (square), right of the digits
+ARW_X, ARW_IMG = 280, 56
 G_TXT_W = G_VALUE_RIGHT - GX
 G_ARROW_X = G_ARROW_ABS - GX
 G_ARROW_Y = (GH - G_ARROW_S) // 2
@@ -290,44 +368,50 @@ def glucose_slot(slot_id):
 {ind(part_text(0, 0, GW, GH, 40, ACCENT, TEXT, "inter_bold", max_lines=1), 4)}
   </Complication>
   <Complication type="SMALL_IMAGE">
-{ind(part_image(90, 12, 80, 80, SMALL), 4)}
+{ind(part_image(G_IMG_X, 0, G_IMG, G_IMG, SMALL), 4)}
   </Complication>
   <Complication type="MONOCHROMATIC_IMAGE">
-{ind(part_image(90, 12, 80, 80, MONO, ACCENT), 4)}
+{ind(part_image(G_IMG_X, 0, G_IMG, G_IMG, MONO, ACCENT), 4)}
   </Complication>
 </ComplicationSlot>"""
 
 
-# ------------------------------------------------------------------ delta (right of the arrow) + reading age (below)
-def delta_slot(slot_id):
-    w, h = 70, 44
-    x, y = G_ARROW_ABS + G_ARROW_S + 8, GY + (GH - h) // 2
-    return f"""<ComplicationSlot x="{x}" y="{y}" width="{w}" height="{h}" slotId="{slot_id}" displayName="delta_complication_label" isCustomizable="TRUE" supportedTypes="SHORT_TEXT LONG_TEXT EMPTY">
-  {AMB_HIDE}
-  <DefaultProviderPolicy defaultSystemProvider="HEART_RATE" defaultSystemProviderType="SHORT_TEXT"/>
-  <BoundingBox x="0" y="0" width="{w}" height="{h}" outlinePadding="2.0"/>
-  <Complication type="SHORT_TEXT">
-{ind(part_text(0, 0, w, h, 28, GREY, TEXT, align="START"), 4)}
+# ------------------------------------------------------------------ trend arrow, right next to the glucose digits
+def arrow_slot(slot_id):
+    s, i = ARW_SLOT, ARW_IMG
+    o = (s - i) // 2
+    return f"""<ComplicationSlot x="{ARW_X}" y="{G_CY - s // 2}" width="{s}" height="{s}" slotId="{slot_id}" displayName="arrow_complication_label" isCustomizable="TRUE" supportedTypes="SMALL_IMAGE MONOCHROMATIC_IMAGE EMPTY">
+  <DefaultProviderPolicy defaultSystemProvider="EMPTY" defaultSystemProviderType="EMPTY" primaryProvider="{ARROW_PROVIDER}" primaryProviderType="SMALL_IMAGE"/>
+  <BoundingBox x="0" y="0" width="{s}" height="{s}" outlinePadding="2.0"/>
+  <Complication type="SMALL_IMAGE">
+{ind(part_image(o, o, i, i, SMALL), 4)}
   </Complication>
-  <Complication type="LONG_TEXT">
-{ind(part_text(0, 0, w, h, 20, GREY, TEXT, align="START", max_lines=1), 4)}
+  <Complication type="MONOCHROMATIC_IMAGE">
+{ind(part_image(o, o, i, i, MONO, ACCENT), 4)}
   </Complication>
 </ComplicationSlot>"""
 
 
+# ------------------------------------------------------------------ reading age (below glucose)
 AGE_SIZE = 32
 
 
 def age_slot(slot_id):
+    """Reading age text + (RANGED_VALUE only) the bezel halo, both from the same provider.
+
+    The slot covers the whole screen so the ring can be drawn from inside it; only the BoundingBox (the text area)
+    is the tappable / highlighted part in the editor.
+    """
     w, h = 240, 40
-    x, y = CX - w // 2, GY + GH - 12
+    x, y = CX - w // 2, G_CY + 35
     minutes = 'numberFormat(&quot;#&quot;, floor([COMPLICATION.RANGED_VALUE_VALUE] / 60))'
-    return f"""<ComplicationSlot x="{x}" y="{y}" width="{w}" height="{h}" slotId="{slot_id}" displayName="age_complication_label" isCustomizable="TRUE" supportedTypes="RANGED_VALUE SHORT_TEXT EMPTY">
+    halo = ind(halo_condition(), 4) + "\n" if HALO_ENABLED else ""
+    return f"""<ComplicationSlot x="0" y="0" width="450" height="450" slotId="{slot_id}" displayName="age_complication_label" isCustomizable="TRUE" supportedTypes="RANGED_VALUE SHORT_TEXT EMPTY">
   {AMB_HIDE}
   <DefaultProviderPolicy defaultSystemProvider="EMPTY" defaultSystemProviderType="EMPTY" primaryProvider="{AGE_PROVIDER}" primaryProviderType="RANGED_VALUE"/>
-  <BoundingBox x="0" y="0" width="{w}" height="{h}" outlinePadding="2.0"/>
+  <BoundingBox x="{x}" y="{y}" width="{w}" height="{h}" outlinePadding="2.0"/>
   <Complication type="RANGED_VALUE">
-    <PartText x="0" y="0" width="{w}" height="{h}">
+{halo}    <PartText x="{x}" y="{y}" width="{w}" height="{h}">
       <Text align="CENTER" ellipsis="TRUE" maxLines="1">
         <Font family="inter_regular" size="{AGE_SIZE}" color="{GREY}">
           <Template><![CDATA[%s %s]]>
@@ -339,111 +423,10 @@ def age_slot(slot_id):
     </PartText>
   </Complication>
   <Complication type="SHORT_TEXT">
-{ind(part_text(0, 0, w, h, AGE_SIZE, GREY, TEXT), 4)}
+{ind(part_text(x, y, w, h, AGE_SIZE, GREY, TEXT), 4)}
   </Complication>
 </ComplicationSlot>"""
 
-
-# ------------------------------------------------------------------ native: weather (row 1, left)
-def weather_icon(font):
-    return f"""<PartText x="{ICON_X - 2}" y="{(CELL_H - 30) // 2}" width="30" height="30">
-  <Text>
-    <BitmapFont family="{font}" size="30">
-      <Template><![CDATA[%s]]>
-        <Parameter expression="[WEATHER.CONDITION] &lt;= 15 ? [WEATHER.CONDITION] : 0"/>
-      </Template>
-    </BitmapFont>
-  </Text>
-</PartText>"""
-
-
-weather = f"""<Group name="weather" x="{LEFT_X}" y="{ROW1_Y}" width="{CELL_W}" height="{CELL_H}">
-  {AMB_HIDE}
-  <Condition>
-    <Expressions>
-      {expr("w_avail", "[WEATHER.IS_AVAILABLE]")}
-    </Expressions>
-    <Compare expression="w_avail">
-      <Condition>
-        <Expressions>
-          {expr("w_day", "[WEATHER.IS_DAY]")}
-        </Expressions>
-        <Compare expression="w_day">
-{ind(weather_icon("weather_icons_day"), 10)}
-        </Compare>
-        <Default>
-{ind(weather_icon("weather_icons_night"), 10)}
-        </Default>
-      </Condition>
-{ind(part_text(TXT_X, single_y(), CELL_W - TXT_X - 2, 30, CELL_FONT, CELL_TEXT, "round([WEATHER.TEMPERATURE])", align="START", fmt="%s\u00b0"), 6)}
-    </Compare>
-  </Condition>
-</Group>"""
-
-CONDITIONS_DAY = [
-    ("Character", 0, "ic_unknown"), ("Character", 1, "ic_clear"), ("Character", 2, "ic_cloudy"),
-    ("Character", 3, "ic_fog"), ("Character", 4, "ic_heavy_rain"), ("Character", 5, "ic_heavy_snow"),
-    ("Character", 6, "ic_rain"), ("Character", 7, "ic_snow"), ("Character", 8, "ic_sunny"),
-    ("Character", 9, "ic_thunderstorm"), ("Word", 10, "ic_sleet"), ("Word", 11, "ic_snow"),
-    ("Word", 12, "ic_rain"), ("Word", 13, "ic_fog"), ("Word", 14, "ic_partly_cloudy_day"),
-    ("Word", 15, "ic_windy"),
-]
-
-
-def bitmap_font(name, partly):
-    rows = []
-    for kind, idx, res in CONDITIONS_DAY:
-        if idx == 14:
-            res = partly
-        rows.append(f'    <{kind} name="{idx}" resource="{res}" width="96" height="96"/>')
-    return f'  <BitmapFont name="{name}">\n' + "\n".join(rows) + "\n  </BitmapFont>"
-
-
-bitmap_fonts = (
-    "  <BitmapFonts>\n"
-    + bitmap_font("weather_icons_day", "ic_partly_cloudy_day") + "\n"
-    + bitmap_font("weather_icons_night", "ic_partly_cloudy_night") + "\n"
-    + "  </BitmapFonts>"
-)
-
-
-# ------------------------------------------------------------------ native: battery (row 2, right), coloured by level
-def battery_state(color):
-    bx, bw, bh = ICON_X, 24, 13
-    by = (CELL_H - bh) / 2
-    return f"""<PartDraw x="0" y="0" width="{CELL_W}" height="{CELL_H}">
-  <Rectangle x="{bx}" y="{by}" width="{bw}" height="{bh}">
-    <Stroke color="{color}" thickness="1.5"/>
-  </Rectangle>
-  <Rectangle x="{bx + bw}" y="{by + 3.5}" width="2.5" height="6">
-    <Fill color="{color}"/>
-  </Rectangle>
-  <Rectangle x="{bx + 2.5}" y="{by + 2.5}" width="{bw - 5}" height="{bh - 5}">
-    <Fill color="{color}"/>
-    <Transform target="width" value="{bw - 5} * clamp([BATTERY_PERCENT], 0, 100) / 100"/>
-  </Rectangle>
-</PartDraw>
-{part_text(TXT_X, single_y(), CELL_W - TXT_X - 2, 30, CELL_FONT, color, "[BATTERY_PERCENT]", align="START", fmt="%s%%")}"""
-
-
-battery = f"""<Group name="battery" x="{RIGHT_X}" y="{ROW2_Y}" width="{CELL_W}" height="{CELL_H}">
-  {AMB_HIDE}
-  <Condition>
-    <Expressions>
-      {expr("b_hi", "[BATTERY_PERCENT] >= 50")}
-      {expr("b_mid", "[BATTERY_PERCENT] >= 20")}
-    </Expressions>
-    <Compare expression="b_hi">
-{ind(battery_state(BAT_GREEN), 6)}
-    </Compare>
-    <Compare expression="b_mid">
-{ind(battery_state(BAT_YELLOW), 6)}
-    </Compare>
-    <Default>
-{ind(battery_state(BAT_RED), 6)}
-    </Default>
-  </Condition>
-</Group>"""
 
 # ------------------------------------------------------------------ themes (accent only; text stays white / grey)
 THEMES = [
@@ -461,35 +444,45 @@ theme_opts = "\n".join(
     for i, (name, acc) in enumerate(THEMES)
 )
 
+# ------------------------------------------------------------------ bezel halo (hidden in AOD)
+# Wear OS matches the user's saved provider choices to slots by their POSITION in this file, not by slotId: a slot
+# inserted before the others shifts every choice (glucose slot got the arrow, age slot got heart rate...), and the
+# watch's editor only handles 5 slots. So the slot list stays exactly 13, 18, 15, 11, 12: never add a sixth one.
+# The coloured ring is drawn from inside slot 15; here only the grey base ring is drawn first.
+halo_under = ind(halo_base(), 4) if HALO_ENABLED else ""
+
 # ------------------------------------------------------------------ assemble
-# Order = z-order: slots that overlap (age over the bottom of glucose) must come after the one they overlap.
+# Order = z-order: slots that overlap (arrow and age over the transparent edges of glucose) must come after it.
+# Two secondary slots side by side, same size and style whatever the user assigns to them.
 slots = "\n".join(
     ind(s, 4)
     for s in (
-        cell_slot(SLOT_CELL1, "slot1_complication_label", RIGHT_X, ROW1_Y, CELL_W, CELL_H, "EMPTY", "EMPTY", ALL5,
-                  primary=ARROW_PROVIDER, primary_type="SMALL_IMAGE"),
-        cell_slot(SLOT_CELL2, "slot2_complication_label", LEFT_X, ROW2_Y, CELL_W, CELL_H, "STEP_COUNT", "SHORT_TEXT", ALL5),
         glucose_slot(SLOT_GLUCOSE),
-        delta_slot(SLOT_DELTA),
+        arrow_slot(SLOT_ARROW),
         age_slot(SLOT_AGE),
+        cell_slot(SLOT_CELL1, "slot_top_label", COL1_X, ROW_Y, CELL_W, CELL_H, "WATCH_BATTERY", "SHORT_TEXT", ALL5),
+        cell_slot(SLOT_CELL2, "slot_bottom_label", COL2_X, ROW_Y, CELL_W, CELL_H, "STEP_COUNT", "SHORT_TEXT", ALL5),
     )
 )
 
 xml = f"""<?xml version="1.0" encoding="utf-8"?>
 <!--
-    JugglucoTBR - Watch Face Format v2 (Wear OS 5), layout v4.
+    JugglucoTBR - Watch Face Format v2 (Wear OS 5), layout v7.
     Based on android/wear-os-samples WatchFaceFormat (SimpleDigital, Complications, Weather).
     GENERATED by tools/generate_watchface.py - edit the generator, not this file.
 
-    Native (no complication needed): date (uppercase), time hh:mm + seconds, weather, battery (red/yellow/green).
-    Complication slots (all user-editable; ids 11..15, never reuse 1..7 from earlier layouts)
-      11 row 1, right        default: Juggluco ArrowDataSourceService (small image)
-      12 row 2, left         default: step count (value + provider caption)
+    Native (no complication needed): date (uppercase), time hh:mm (centred) + seconds (smaller, to its right).
+    Complication slots (all user-editable; ids 11, 12, 13, 15, 18; never reuse 1..7, 14, 16, 17 or 19)
       13 glucose             Juggluco NumberDataSourceService (small image, stays visible in AOD)
-      14 delta               default: heart rate (right of the arrow)
-      15 reading age         Juggluco TimeStampComplicationService (directly below glucose)
+      18 trend arrow         Juggluco ArrowDataSourceService (small image, right of the digits, visible in AOD)
+      15 reading age         Juggluco TimeStampComplicationService (directly below glucose); it also draws the bezel halo
+      Two secondary slots side by side (icon + value, no container), editor names "Bottom left" / "Bottom right":
+      11 bottom left         default: battery
+      12 bottom right        default: step count
+    Bezel halo: closed ring coloured by reading age, drawn from inside slot 15 (RANGED_VALUE = age in seconds);
+    dim grey when that slot is empty / not RANGED_VALUE; hidden in AOD.
     Theme palette ([CONFIGURATION.theme.N]): 0 = accent (glucose + arrow), 1 = primary text (time).
-    Always-on display: only hh:mm (no seconds) and slot 13 remain visible.
+    Always-on display: only hh:mm (no seconds), slot 13 and slot 18 remain visible.
 -->
 <WatchFace width="450" height="450" clipShape="CIRCLE">
   <Metadata key="CLOCK_TYPE" value="DIGITAL"/>
@@ -499,13 +492,11 @@ xml = f"""<?xml version="1.0" encoding="utf-8"?>
 {theme_opts}
     </ColorConfiguration>
   </UserConfigurations>
-{bitmap_fonts}
   <Scene backgroundColor="#ff000000">
+{halo_under}
     {clock}
 {ind(seconds_text, 4)}
 {ind(date_text, 4)}
-{ind(weather, 4)}
-{ind(battery, 4)}
 {slots}
   </Scene>
 </WatchFace>
@@ -514,4 +505,4 @@ xml = f"""<?xml version="1.0" encoding="utf-8"?>
 OUT.parent.mkdir(parents=True, exist_ok=True)
 OUT.write_text(xml, encoding="utf-8", newline="\n")
 print(f"written {OUT} ({len(xml)} bytes)")
-print(f"time baseline={BASELINE:.1f} glucose slot y={GY}..{GY + GH} age y={GY + GH - 12} rows={ROW1_Y},{ROW2_Y}")
+print(f"time baseline={BASELINE:.1f} glucose slot y={GY}..{GY + GH} age y={G_CY + 35} row y={ROW_Y}")

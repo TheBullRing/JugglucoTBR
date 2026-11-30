@@ -5,24 +5,31 @@ calm medical-device style layout on a single central axis. Glucose comes from th
 providers; there is no Bluetooth code, no service and no companion app.
 
 ```text
-     SAT 15 NOV                 <- date (native, uppercase, bold)
-    17:51 :32                   <- hh:mm same size + weight; seconds smaller (hidden in AOD)
-    128 ->   +8                 <- glucose + trend arrow (slot 13, accent, also in AOD) | optional delta (slot 14)
-     0 min ago                  <- reading age (slot 15), directly below glucose
-  [sun] 19°    [arrow]          <- native weather | slot 11 (default: Juggluco trend arrow image)
-  [steps] 3168 [bat] 97%        <- slot 12 (default: steps + caption) | native battery (green / yellow / red)
+     SAT 15 NOV                 <- date (native, uppercase, bold 32)
+ (|  17:51   :32          |)    <- hh:mm centred on the axis; seconds smaller, to its right (hidden in AOD)
+ (|   128 [arrow]         |)    <- glucose digits centred on the axis (slot 13), trend arrow floats right (slot 18)
+ (|     0 min             |)    <- reading age (slot 15), directly below glucose
+ (|  slot 11    slot 12   |)    <- two secondary slots side by side (editable), defaults: battery | step count
 ```
 
+The bezel carries a closed 7 px **freshness halo**: green when the last reading is under 7 min old, amber up to 15 min,
+red beyond, dim grey without data; hidden in AOD. It cannot show the glucose range because the original Juggluco never
+exposes the glucose as a number (only the reading age is numeric); see `docs/WFF.md`, "Bezel halo".
+
 Hierarchy: 1 time, 2 glucose, 3 trend arrow, 4 reading age, 5 complications. Complications are secondary (22 px,
-light grey, icon + value + small caption, no containers) and all five slots are editable (long-press the face >
-Complications). Only glucose + arrow use the theme accent. The battery is native and turns
-green (>= 50 %), yellow (>= 20 %) or red. Always-on display keeps only hh:mm (regular weight, no seconds) and the
-glucose slot. Eight accent themes are selectable in the watch-face editor.
+light grey, icon + value + small caption, no containers); all five slots are editable (long-press the face >
+Complications) and are named by position in the editor: Bottom left, Center - glucose, Center right - trend arrow,
+Center bottom - reading age (it also draws the bezel halo), Bottom right. Only glucose and the arrow use the theme
+accent; the halo has its own status colours. Weather is not
+native: pick it in either bottom slot. Always-on display keeps only hh:mm (regular weight, no seconds), the
+glucose slot and the trend arrow. Eight accent themes are selectable in the watch-face editor.
 
 Preview images in `docs/` are drawn mock-ups of the intended layout (`docs/previews`), not emulator captures.
 
-Default providers: slot 11 `tk.glucodata/...glucosecomplication.ArrowDataSourceService`, slot 12 system step count,
-slot 13 `NumberDataSourceService`, slot 14 system heart rate, slot 15 `TimeStampComplicationService`.
+Default providers: slot 13 `tk.glucodata/...glucosecomplication.NumberDataSourceService`, slot 18 `ArrowDataSourceService`,
+slot 15 `TimeStampComplicationService` (the halo needs it to be a ranged value, not text),
+slot 11 (Bottom left) system battery, slot 12 (Bottom right) system step count.
+Slots 14, 16 and 17 are retired (never reuse those ids).
 If your Juggluco build uses a different application id, change `JUGGLUCO` in
 `tools/generate_watchface.py` and regenerate (or just pick the provider manually in the editor).
 
