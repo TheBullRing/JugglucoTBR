@@ -1,27 +1,26 @@
 # JugglucoTBR
 
-Two Wear OS 5 watch faces built with **Watch Face Format (WFF v2)** from the same repo, with the same Juggluco data
-and the same five complication slots:
+Two Wear OS 5 watch faces built with **Watch Face Format (WFF v2)** from the same repo. Both are resource-only
+packages (no code, no Bluetooth, no service, no companion app), AMOLED black, and read glucose from the existing
+Juggluco complication providers. They share the same five complication slots, bezel freshness halo and colour themes.
 
-| Module | Face | Package |
-| --- | --- | --- |
-| `app` | Digital (this README, up to "Build") | `com.juggluco.tbr` |
-| `app-analog` | Analog: 12 ticks, hour/minute/second hands, glucose in the upper half, same slots and halo | `com.juggluco.tbr.analog` |
-
-A WFF package holds exactly one face, hence one module (APK) per face. Fonts and common strings (themes, slot labels)
-live in `shared/res` and are added to both modules; the generators share `tools/wff_common.py`.
+| Face | Module | Package | Picker name |
+| --- | --- | --- | --- |
+| Digital | `app` | `com.juggluco.tbr.digital` | JugglucoTBR |
+| Analog | `app-analog` | `com.juggluco.tbr.analog` | JugglucoTBR Analog |
 
 | Digital | Analog |
 | :---: | :---: |
 | <img src="docs/previews/preview_round.png" width="260" alt="Digital preview"> | <img src="docs/previews/analog_preview_round.png" width="260" alt="Analog preview"> |
 
-Both previews are drawn mock-ups of the layout (not emulator captures).
+Previews are drawn mock-ups of the intended layouts (`docs/previews`), not emulator captures.
+
+A WFF package holds exactly one face, hence one module (APK) per face. Fonts and common strings (themes, slot labels)
+live in `shared/res` and are added to both modules; the generators share `tools/wff_common.py`.
 
 ## Digital face
 
-Resource-only package (no code), AMOLED black,
-calm medical-device style layout on a single central axis. Glucose comes from the existing Juggluco complication
-providers; there is no Bluetooth code, no service and no companion app.
+Calm medical-device style layout on a single central axis.
 
 ```text
      SAT 15 NOV                 <- date (native, uppercase, bold 32)
@@ -43,14 +42,30 @@ accent; the halo has its own status colours. Weather is not
 native: pick it in either bottom slot. Always-on display keeps only hh:mm (regular weight, no seconds), the
 glucose slot and the trend arrow. Eight accent themes are selectable in the watch-face editor.
 
-Preview images in `docs/` are drawn mock-ups of the intended layout (`docs/previews`), not emulator captures.
+## Analog face
+
+Classic dial with the glucose in the upper half, drawn over the hands so it stays legible.
+
+```text
+  (|      128 [arrow]       |)    <- glucose (slot 13) + trend arrow (slot 18), upper half
+  (|        0 min           |)    <- reading age (slot 15), also draws the bezel halo
+  (|   hour / min / sec     |)    <- AnalogClock on the centre, 12 hour ticks (3/6/9/12 longer)
+  (|  slot 11     slot 12   |)    <- two secondary slots (defaults: battery | step count)
+  (|      SAT 15 NOV        |)    <- date (native, uppercase)
+```
+
+Same five slots (ids, order, providers, editor names), halo and eight accent themes as the digital face. Hands are
+white bitmaps tinted by the theme; the second hand sweeps. Always-on display keeps the ticks, hour and minute hands,
+glucose and arrow. Layout details and hand geometry: `docs/WFF.md`, "Analog face". Not verified on a watch yet.
+
+## Slots and providers (both faces)
 
 Default providers: slot 13 `tk.glucodata/...glucosecomplication.NumberDataSourceService`, slot 18 `ArrowDataSourceService`,
 slot 15 `TimeStampComplicationService` (the halo needs it to be a ranged value, not text),
 slot 11 (Bottom left) system battery, slot 12 (Bottom right) system step count.
 Slots 14, 16 and 17 are retired (never reuse those ids).
 If your Juggluco build uses a different application id, change `JUGGLUCO` in
-`tools/generate_watchface.py` and regenerate (or just pick the provider manually in the editor).
+`tools/wff_common.py` and regenerate (or just pick the provider manually in the editor).
 
 ## Build
 
@@ -69,7 +84,8 @@ Install on a Wear OS 5 emulator/watch: `adb install app/build/outputs/apk/debug/
 `app-analog/build/outputs/apk/debug/app-analog-debug.apk`), then pick **JugglucoTBR** / **JugglucoTBR Analog** in the
 watch-face picker.
 
-Config: `compileSdk 37`, `targetSdk 37`, `minSdk 34`, package `com.juggluco.tbr`, `versionCode 1`, `versionName 1.0`.
+Config (both modules): `compileSdk 37`, `targetSdk 37`, `minSdk 34`, `versionCode 1`, `versionName 1.0`.
+Packages: `com.juggluco.tbr.digital` and `com.juggluco.tbr.analog`.
 
 ## CI and releases (GitHub Actions)
 
@@ -127,12 +143,13 @@ The project is based on **android/wear-os-samples `WatchFaceFormat`**: build set
 and `SimpleDigital` (dual `TimeText` switched with `<Variant mode="AMBIENT">`) / `Complications` (slot layout,
 `Condition`/`Expressions` null checks, -150..150 degree arcs, `ColorConfiguration` palettes).
 
-`app/src/main/res/raw/watchface.xml` is generated: edit `tools/generate_watchface.py`, then run
-`python tools/generate_watchface.py`.
+Both `watchface.xml` files are generated: edit the generators (shared parts in `tools/wff_common.py`), then run
+`python tools/generate_watchface.py` (digital) and `python tools/generate_analog.py` (analog), and validate with
+`python tools/validate_wff.py`.
 
 ## Release package
 
-As in the samples, `enableKotlin = false` and `isMinifyEnabled = true` keep the package resource-only: the APK/AAB
+As in the samples, `enableKotlin = false` and `isMinifyEnabled = true` keep each package resource-only: the APK/AAB
 contain only `AndroidManifest.xml`, `resources.arsc` and `res/` (no `classes.dex`), which Google Play requires for WFF.
-`app-release-unsigned.apk` is unsigned; add your upload key to `signingConfig` and use `.\gradlew.bat bundleRelease`
-for the AAB.
+Release builds are signed when the `KEYSTORE_*` environment variables are set (see "CI and releases"); otherwise
+`app-release-unsigned.apk` is produced. `.\gradlew.bat bundleRelease` builds the AABs.

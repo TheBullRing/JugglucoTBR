@@ -22,11 +22,11 @@ plugins {
 android {
     // Watch Face Format packages are resource-only: no Kotlin, no classes.dex.
     enableKotlin = false
-    namespace = "com.juggluco.tbr"
+    namespace = "com.juggluco.tbr.digital"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.juggluco.tbr"
+        applicationId = "com.juggluco.tbr.digital"
         minSdk = 34
         targetSdk = 37
         versionCode = 1
