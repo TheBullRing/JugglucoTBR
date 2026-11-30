@@ -6,3 +6,8 @@ local.properties
 captures/
 Instrucciones.txt
 __pycache__/
+
+# Release signing: never commit
+keystore/
+*.jks
+*.keystore
